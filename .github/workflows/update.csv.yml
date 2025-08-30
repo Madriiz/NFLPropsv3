@@ -1,0 +1,34 @@
+name: Update NFL Rosters CSV
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 9 * * *"  # daily at 09:30 UTC
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Generate CSV
+        run: |
+          echo "SPORTSDATAIO_KEY=${{ secrets.SPORTSDATAIO_KEY }}" > .env
+          node generate_csv.mjs
+
+      - name: Commit CSV
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add nfl_rosters.csv
+          git commit -m "chore: update nfl_rosters.csv" || echo "No changes"
+          git push
