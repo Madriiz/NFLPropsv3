@@ -20,9 +20,16 @@ jobs:
         with:
           node-version: 20
 
-      - name: Generate CSV
+      - name: Show repo contents (sanity check)
         run: |
-          echo "SPORTSDATAIO_KEY=${{ secrets.SPORTSDATAIO_KEY }}" > .env
+          pwd
+          ls -la
+
+      - name: Generate CSV
+        env:
+          SPORTSDATAIO_KEY: ${{ secrets.SPORTSDATAIO_KEY }}
+        run: |
+          node -v
           node generate_csv.mjs
 
       - name: Commit CSV
