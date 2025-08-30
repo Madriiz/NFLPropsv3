@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NFL Prop Projections — GitHub Pages</title>
+<style>
+  :root { --bg:#0b1220; --panel:#0f172a; --card:#0e1628; --muted:#9ca3af; --text:#e5e7eb; --acc:#22d3ee; --border:#1f2937; }
+  * { box-sizing:border-box; font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial; }
+  body { margin:0; background:linear-gradient(180deg,#0b1220,#0f172a); color:var(--text); }
+  header { padding:24px; text-align:center; border-bottom:1px solid var(--border); background:linear-gradient(180deg,#0a1020,#0d1426); position:sticky; top:0; z-index:10; }
+  header h1 { margin:0 0 6px; font-size:24px;}
+  header p { margin:0; color:var(--muted); }
+  .container { max-width:1200px; margin:24px auto; padding:0 16px; }
+  .tabs { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
+  .tab-btn { padding:10px 14px; border:1px solid var(--border); background:#0b1220; color:var(--text); border-radius:10px; cursor:pointer; }
+  .tab-btn.active { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset; }
+  .card { background: linear-gradient(180deg,#0c1220,#0f1628); border:1px solid var(--border); border-radius:16px; padding:16px; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  .row { display:grid; grid-template-columns: 170px 1fr 90px; gap:10px; align-items:center; margin:8px 0; }
+  .row label { color:var(--muted); }
+  input[type=range] { width:100%; }
+  select, input[type=number], input[type=text] { width:100%; padding:8px; border-radius:8px; border:1px solid var(--border); background:#0b1220; color:var(--text); }
+  .metrics { display:grid; grid-template-columns: repeat(2, 1fr); gap:12px; }
+  .metric { padding:14px; background:#0b1220; border:1px solid var(--border); border-radius:12px; }
+  .metric .label { color:var(--muted); font-size:12px; }
+  .metric .value { font-size:22px; margin-top:6px; }
+  .preset-row { display:flex; gap:10px; align-items:center; margin:8px 0 16px; flex-wrap:wrap; }
+  .small { font-size:12px; color:#9ca3af; }
+  .divider { height:1px; background:var(--border); margin:16px 0; }
+  .two { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+  .hint { color:#9ca3af; font-size:12px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { border:1px solid var(--border); padding:8px; text-align:left; }
+  th { background:#0b1220; color:#cbd5e1; position:sticky; top:0; }
+  td[contenteditable="true"] { background: #0a0f1c; }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; }
+  button { padding:8px 12px; border-radius:10px; border:1px solid var(--border); background:#0b1220; color:var(--text); cursor:pointer; }
+  button.primary { background:linear-gradient(180deg,#0aa0b3,#0e7fa0); border-color:#0aa0b3; }
+  .banner { padding:10px 12px; border:1px dashed #374151; border-radius:10px; background:#0b1220; margin-bottom:12px; color:#cbd5e1; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>🏈 NFL Player Prop Projections — GitHub Pages</h1>
+    <p>Auto-loads <code>nfl_rosters.csv</code> from this repo (committed by GitHub Actions). Fully client-side.</p>
+  </header>
+
+  <div class="container">
+    <div id="banner" class="banner" hidden></div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="project">📊 Projections</button>
+      <button class="tab-btn" data-tab="teams">🧩 Team Roster Editor</button>
+      <button class="tab-btn" data-tab="io">📦 Import / Export</button>
+    </div>
+
+    <!-- PROJECTIONS -->
+    <section id="project" class="card">
+      <div class="two">
+        <div>
+          <div class="row"><label>Team</label>
+            <select id="proj_team"></select><div></div>
+          </div>
+          <div class="row"><label>Position</label>
+            <select id="proj_pos">
+              <option>WR</option><option>TE</option><option>RB</option><option>QB</option>
+            </select><div></div>
+          </div>
+          <div class="row"><label>Player</label>
+            <select id="proj_player"></select><div></div>
+          </div>
+          <div class="divider"></div>
+          <div id="proj_sliders"></div>
+        </div>
+        <div>
+          <div class="metrics">
+            <div class="metric"><div class="label">Targets / Attempts</div><div class="value" id="m_attempts">–</div></div>
+            <div class="metric"><div class="label">Receptions / Completions</div><div class="value" id="m_comps">–</div></div>
+            <div class="metric"><div class="label">Projected Yards</div><div class="value" id="m_yards">–</div></div>
+            <div class="metric"><div class="label">Projected TDs</div><div class="value" id="m_tds">–</div></div>
+          </div>
+          <p class="hint" id="proj_formula"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TEAM ROSTERS -->
+    <section id="teams" class="card" hidden>
+      <div class="row">
+        <label>Select Team</label>
+        <select id="team_select"></select>
+        <div class="actions">
+          <button onclick="addRow()">+ Add Player</button>
+          <button onclick="removeSelected()">🗑 Remove Selected</button>
+          <button onclick="resetTeam()">↺ Reset Team</button>
+        </div>
+      </div>
+      <div style="max-height:420px; overflow:auto; border:1px solid var(--border); border-radius:12px;">
+        <table id="roster">
+          <thead>
+            <tr>
+              <th style="width:40px;"></th>
+              <th>Pos</th>
+              <th>Name</th>
+              <th>Plays</th>
+              <th>Pass%</th>
+              <th>Rush%</th>
+              <th>Share</th>
+              <th>YPT</th>
+              <th>YPC</th>
+              <th>YPA</th>
+              <th>Catch%</th>
+              <th>Comp%</th>
+              <th>TD/Tgt</th>
+              <th>TD/Car</th>
+              <th>TD/Att</th>
+              <th>Opp</th><th>Pace</th><th>Inj</th><th>Wx</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="hint">Double-click any cell (except Pos/Name selector) to edit. Numbers accept decimals. Use the Projections tab to pull a player and generate props.</p>
+    </section>
+
+    <!-- IMPORT / EXPORT -->
+    <section id="io" class="card" hidden>
+      <div class="two">
+        <div>
+          <h3 style="margin-top:0;">Export</h3>
+          <div class="actions">
+            <button class="primary" onclick="exportJSON()">⬇ Export as JSON</button>
+            <button onclick="exportCSV()">⬇ Export as CSV</button>
+          </div>
+          <p class="hint">Saves all 32 teams and their players. JSON keeps exact structure; CSV makes it easy to edit in spreadsheets.</p>
+        </div>
+        <div>
+          <h3 style="margin-top:0;">Import</h3>
+          <div class="actions">
+            <button onclick="refreshFromCSV()">🔄 Reload CSV from repo</button>
+            <label class="button">
+              <input type="file" id="import_json" accept="application/json" style="display:none">
+              <button>⬆ Import JSON</button>
+            </label>
+            <label class="button">
+              <input type="file" id="import_csv" accept=".csv,text/csv" style="display:none">
+              <button>⬆ Import CSV</button>
+            </label>
+          </div>
+          <p class="hint">If <code>nfl_rosters.csv</code> exists at the repo root (committed by GitHub Actions), the app auto-loads it on page open.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+<script>
+// ------------------- Constants -------------------
+const TEAMS = [
+  "ARI","ATL","BAL","BUF","CAR","CHI","CIN","CLE","DAL","DEN","DET","GB","HOU","IND","JAX","KC",
+  "LAC","LAR","LV","MIA","MIN","NE","NO","NYG","NYJ","PHI","PIT","SEA","SF","TB","TEN","WAS"
+];
+const LS_KEY = "nfl-prop-rosters-v1";
+
+// ------------------- Data Model -------------------
+let DB = {};
+
+// ------------------- Storage -------------------
+function save(){ localStorage.setItem(LS_KEY, JSON.stringify(DB)); }
+function loadLocal(){
+  try{
+    const raw = localStorage.getItem(LS_KEY);
+    if(raw){ DB = JSON.parse(raw); return true; }
+  }catch(e){}
+  return false;
+}
+function defaultRoster(team){
+  return [
+    {pos:"QB", name:`${team} QB1`, plays:65, pass_rate:0.60, rush_rate:0.40, share:0, ypt:0, ypc:0, ypa:7.5, catch:0, comp:0.66, tdt:0, tdc:0, tda:0.045, opp:1, pace:1.02, inj:1, wx:1},
+    {pos:"RB", name:`${team} RB1`, plays:65, pass_rate:0.60, rush_rate:0.40, share:0.65, ypt:0, ypc:4.5, ypa:0, catch:0, comp:0, tdt:0, tdc:0.030, tda:0, opp:1, pace:1.02, inj:1, wx:1},
+    {pos:"WR", name:`${team} WR1`, plays:65, pass_rate:0.60, rush_rate:0.40, share:0.25, ypt:8.8, ypc:0, ypa:0, catch:0.64, comp:0, tdt:0.045, tdc:0, tda:0, opp:1, pace:1.02, inj:1, wx:1},
+    {pos:"WR", name:`${team} WR2`, plays:65, pass_rate:0.60, rush_rate:0.40, share:0.20, ypt:8.4, ypc:0, ypa:0, catch:0.63, comp:0, tdt:0.040, tdc:0, tda:0, opp:1, pace:1.02, inj:1, wx:1},
+    {pos:"TE", name:`${team} TE1`, plays:65, pass_rate:0.60, rush_rate:0.40, share:0.18, ypt:7.5, ypc:0, ypa:0, catch:0.66, comp:0, tdt:0.035, tdc:0, tda:0, opp:1, pace:1.02, inj:1, wx:1},
+  ];
+}
+function initEmptyDB(){
+  DB = {}; TEAMS.forEach(t=> DB[t] = defaultRoster(t));
+}
+
+// ------------------- Tabs -------------------
+document.querySelectorAll(".tab-btn").forEach(b=>{
+  b.addEventListener("click", ()=>{
+    document.querySelectorAll(".tab-btn").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active");
+    const id = b.dataset.tab;
+    ["project","teams","io"].forEach(sec=>{
+      document.getElementById(sec).hidden = (sec!==id);
+    });
+  });
+});
+
+// ------------------- Roster Editor UI -------------------
+const teamSelect = document.getElementById("team_select");
+TEAMS.forEach(t=>{
+  const o = document.createElement("option");
+  o.value = t; o.textContent = t;
+  teamSelect.appendChild(o);
+});
+teamSelect.value = "KC";
+
+const rosterBody = document.querySelector("#roster tbody");
+
+function renderRoster(){
+  const team = teamSelect.value;
+  const roster = DB[team] || [];
+  rosterBody.innerHTML = "";
+  roster.forEach((p, idx)=>{
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><input type="radio" name="sel" value="${idx}"></td>
+      <td>
+        <select data-idx="${idx}" data-key="pos">
+          <option ${p.pos==="QB"?"selected":""}>QB</option>
+          <option ${p.pos==="RB"?"selected":""}>RB</option>
+          <option ${p.pos==="WR"?"selected":""}>WR</option>
+          <option ${p.pos==="TE"?"selected":""}>TE</option>
+        </select>
+      </td>
+      <td contenteditable="true" data-idx="${idx}" data-key="name">${p.name}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="plays">${p.plays}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="pass_rate">${p.pass_rate}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="rush_rate">${p.rush_rate}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="share">${p.share}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="ypt">${p.ypt}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="ypc">${p.ypc}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="ypa">${p.ypa}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="catch">${p.catch}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="comp">${p.comp}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="tdt">${p.tdt}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="tdc">${p.tdc}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="tda">${p.tda}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="opp">${p.opp}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="pace">${p.pace}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="inj">${p.inj}</td>
+      <td contenteditable="true" data-idx="${idx}" data-key="wx">${p.wx}</td>
+    `;
+    rosterBody.appendChild(tr);
+  });
+}
+teamSelect.addEventListener("change", ()=>{ if(!DB[teamSelect.value]) DB[teamSelect.value]=defaultRoster(teamSelect.value); renderRoster(); refreshProjTeam(); save(); });
+
+rosterBody.addEventListener("input", (e)=>{
+  const cell = e.target;
+  const idx = cell.getAttribute("data-idx");
+  const key = cell.getAttribute("data-key");
+  if(idx===null || !key) return;
+  const team = teamSelect.value;
+  const row = DB[team][Number(idx)];
+  if(!row) return;
+  if(["name","pos"].includes(key)){ row[key] = cell.textContent.trim(); }
+  else { row[key] = Number(cell.textContent.trim()); }
+  save();
+  if(key==="name" || key==="pos"){ refreshProjPlayers(); }
+});
+rosterBody.addEventListener("change", (e)=>{
+  if(e.target.tagName==="SELECT"){
+    const idx = e.target.getAttribute("data-idx");
+    const key = e.target.getAttribute("data-key");
+    const team = teamSelect.value;
+    DB[team][Number(idx)][key] = e.target.value;
+    save();
+    refreshProjPlayers();
+  }
+});
+
+function addRow(){
+  const team = teamSelect.value;
+  DB[team].push({pos:"WR", name:`${team} New Player`, plays:65, pass_rate:0.60, rush_rate:0.40, share:0.20, ypt:8.0, ypc:4.2, ypa:7.2, catch:0.62, comp:0.65, tdt:0.04, tdc:0.02, tda:0.04, opp:1, pace:1.0, inj:1, wx:1});
+  renderRoster(); save(); refreshProjPlayers();
+}
+function removeSelected(){
+  const team = teamSelect.value;
+  const sel = document.querySelector('input[name="sel"]:checked');
+  if(!sel) return;
+  const idx = Number(sel.value);
+  DB[team].splice(idx,1);
+  renderRoster(); save(); refreshProjPlayers();
+}
+function resetTeam(){
+  const team = teamSelect.value;
+  if(!confirm(`Reset ${team} to default template?`)) return;
+  DB[team] = defaultRoster(team);
+  renderRoster(); save(); refreshProjPlayers();
+}
+
+// ------------------- Projections Tab -------------------
+const projTeam = document.getElementById("proj_team");
+TEAMS.forEach(t=>{ const o = document.createElement("option"); o.value = t; o.textContent = t; projTeam.appendChild(o); });
+projTeam.value = "KC";
+
+const projPos = document.getElementById("proj_pos");
+const projPlayer = document.getElementById("proj_player");
+const projSliders = document.getElementById("proj_sliders");
+const mAttempts = document.getElementById("m_attempts");
+const mComps    = document.getElementById("m_comps");
+const mYards    = document.getElementById("m_yards");
+const mTDs      = document.getElementById("m_tds");
+const formulaEl = document.getElementById("proj_formula");
+
+function refreshProjTeam(){ refreshProjPlayers(); }
+function refreshProjPlayers(){
+  const team = projTeam.value;
+  const pos = projPos.value;
+  const roster = DB[team] || [];
+  const options = roster.filter(p=>p.pos===pos).map(p=>p.name);
+  projPlayer.innerHTML = "";
+  options.forEach(name=>{ const o = document.createElement("option"); o.value = name; o.textContent = name; projPlayer.appendChild(o); });
+  if(!options.length){ projPlayer.innerHTML = '<option value="">(no players)</option>'; }
+  buildSliders(); compute();
+}
+function getCurrentPlayer(){
+  const team = projTeam.value;
+  const pos = projPos.value;
+  const name = projPlayer.value;
+  const roster = DB[team] || [];
+  return roster.find(p=>p.pos===pos && p.name===name);
+}
+function sliderRow(id, label, min, max, step, value){
+  return `<div class="row"><label>${label}</label><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}"><output id="${id}_o">${value}</output></div>`;
+}
+function bindSlider(id, obj, key, onChange){
+  const r = document.getElementById(id);
+  const o = document.getElementById(id+"_o");
+  const set = (v)=>{ r.value=v; o.textContent=v; obj[key]=Number(v); onChange(); };
+  r.addEventListener("input", e=> set(e.target.value));
+  return set;
+}
+function buildSliders(){
+  const p = getCurrentPlayer();
+  projSliders.innerHTML = "";
+  if(!p){ return; }
+  const rows = [];
+  rows.push(sliderRow("pl_plays","Projected plays",45,85,1,p.plays));
+  rows.push(sliderRow("pl_pass","Team pass rate",0.30,0.80,0.01,p.pass_rate));
+  rows.push(sliderRow("pl_rush","Team rush rate",0.20,0.70,0.01,p.rush_rate));
+  if(p.pos==="WR"||p.pos==="TE"){
+    rows.push(sliderRow("pl_share","Target share",0.05,0.45,0.005,p.share));
+    rows.push(sliderRow("pl_ypt","Yards/target",4.0,14.0,0.1,p.ypt));
+    rows.push(sliderRow("pl_cr","Catch rate",0.40,0.90,0.01,p.catch));
+    rows.push(sliderRow("pl_tdt","TDs/target",0.000,0.120,0.001,p.tdt));
+    formulaEl.textContent = "Receiving: Targets=Plays×Pass%×Share; Receptions=Targets×Catch%; Yards=Targets×YPT×(Opp×Pace×Inj×Wx); TDs=Targets×TD/Target×multipliers.";
+  }
+  if(p.pos==="RB"){
+    rows.push(sliderRow("pl_share","Carry share",0.20,0.90,0.01,p.share));
+    rows.push(sliderRow("pl_ypc","Yards/carry",3.0,6.5,0.1,p.ypc));
+    rows.push(sliderRow("pl_tdc","TDs/carry",0.000,0.100,0.001,p.tdc));
+    formulaEl.textContent = "Rushing: Attempts=Plays×Rush%×Share; Yards=Attempts×YPC×(Opp×Pace×Inj×Wx); TDs=Attempts×TD/Carry×multipliers.";
+  }
+  if(p.pos==="QB"){
+    rows.push(sliderRow("pl_ssa","Sack/Scramble adj",0.85,0.99,0.001,p.ssa||0.96));
+    rows.push(sliderRow("pl_ypa","Yards/attempt",5.0,9.5,0.1,p.ypa));
+    rows.push(sliderRow("pl_comp","Completion rate",0.45,0.80,0.01,p.comp));
+    rows.push(sliderRow("pl_tda","TDs/attempt",0.000,0.120,0.001,p.tda));
+    if(!("ssa" in p)) p.ssa = 0.96;
+    formulaEl.textContent = "Passing: Attempts=Plays×Pass%×SSA; Completions=Attempts×Comp%; Yards=Attempts×YPA×(Opp×Pace×Inj×Wx); TDs=Attempts×TD/Att×multipliers.";
+  }
+  rows.push('<div class="divider"></div>');
+  rows.push(sliderRow("pl_opp","Opponent factor",0.80,1.20,0.01,p.opp));
+  rows.push(sliderRow("pl_pace","Pace factor",0.90,1.10,0.01,p.pace));
+  rows.push(sliderRow("pl_inj","Injury/role factor",0.80,1.20,0.01,p.inj));
+  rows.push(sliderRow("pl_wx","Weather factor",0.80,1.10,0.01,p.wx));
+  projSliders.innerHTML = rows.join("");
+
+  const onChange = ()=>{ save(); compute(); };
+  bindSlider("pl_plays", p, "plays", onChange);
+  bindSlider("pl_pass",  p, "pass_rate", onChange);
+  bindSlider("pl_rush",  p, "rush_rate", onChange);
+  if(p.pos==="WR"||p.pos==="TE"){
+    bindSlider("pl_share", p, "share", onChange);
+    bindSlider("pl_ypt",   p, "ypt", onChange);
+    bindSlider("pl_cr",    p, "catch", onChange);
+    bindSlider("pl_tdt",   p, "tdt", onChange);
+  }
+  if(p.pos==="RB"){
+    bindSlider("pl_share", p, "share", onChange);
+    bindSlider("pl_ypc",   p, "ypc", onChange);
+    bindSlider("pl_tdc",   p, "tdc", onChange);
+  }
+  if(p.pos==="QB"){
+    bindSlider("pl_ssa",   p, "ssa", onChange);
+    bindSlider("pl_ypa",   p, "ypa", onChange);
+    bindSlider("pl_comp",  p, "comp", onChange);
+    bindSlider("pl_tda",   p, "tda", onChange);
+  }
+  bindSlider("pl_opp",  p, "opp", onChange);
+  bindSlider("pl_pace", p, "pace", onChange);
+  bindSlider("pl_inj",  p, "inj", onChange);
+  bindSlider("pl_wx",   p, "wx", onChange);
+}
+function compute(){
+  const p = getCurrentPlayer();
+  if(!p){ mAttempts.textContent=mComps.textContent=mYards.textContent=mTDs.textContent="–"; return; }
+  const mult = (a,b,c,d)=> a*b*c*d;
+  let attempts=0, comps=0, yards=0, tds=0;
+  if(p.pos==="WR"||p.pos==="TE"){
+    const targets = p.plays * p.pass_rate * p.share;
+    attempts = targets;
+    comps = targets * p.catch;
+    yards = targets * p.ypt * mult(p.opp,p.pace,p.inj,p.wx);
+    tds   = targets * p.tdt * mult(p.opp,p.pace,p.inj,p.wx);
+  } else if(p.pos==="RB"){
+    const rushAtt = p.plays * p.rush_rate * p.share;
+    attempts = rushAtt;
+    comps = 0;
+    yards = rushAtt * p.ypc * mult(p.opp,p.pace,p.inj,p.wx);
+    tds   = rushAtt * p.tdc * mult(p.opp,p.pace,p.inj,p.wx);
+  } else if(p.pos==="QB"){
+    const passAtt = p.plays * p.pass_rate * (p.ssa||0.96);
+    attempts = passAtt;
+    comps = passAtt * p.comp;
+    yards = passAtt * p.ypa * mult(p.opp,p.pace,p.inj,p.wx);
+    tds   = passAtt * p.tda * mult(p.opp,p.pace,p.inj,p.wx);
+  }
+  mAttempts.textContent = attempts.toFixed(2);
+  mComps.textContent    = comps.toFixed(2);
+  mYards.textContent    = yards.toFixed(1);
+  mTDs.textContent      = tds.toFixed(2);
+}
+projTeam.addEventListener("change", ()=>{ refreshProjTeam(); });
+projPos.addEventListener("change", ()=>{ refreshProjPlayers(); });
+projPlayer.addEventListener("change", ()=>{ buildSliders(); compute(); });
+
+// ------------------- Import / Export -------------------
+function exportJSON(){
+  const blob = new Blob([JSON.stringify(DB,null,2)], {type:"application/json"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "nfl_rosters.json"; a.click(); URL.revokeObjectURL(a.href);
+}
+function exportCSV(){
+  const rows = [["team","pos","name","plays","pass_rate","rush_rate","share","ypt","ypc","ypa","catch","comp","tdt","tdc","tda","opp","pace","inj","wx"]];
+  TEAMS.forEach(t=> (DB[t]||[]).forEach(p=>{
+    rows.push([t,p.pos,p.name,p.plays,p.pass_rate,p.rush_rate,p.share,p.ypt,p.ypc,p.ypa,p.catch,p.comp,p.tdt,p.tdc,p.tda,p.opp,p.pace,p.inj,p.wx]);
+  }));
+  const csv = rows.map(r=> r.map(x=> String(x).includes(",")?`"${String(x).replaceAll('"','""')}"`:String(x)).join(",")).join("\n");
+  const blob = new Blob([csv], {type:"text/csv"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "nfl_rosters.csv"; a.click(); URL.revokeObjectURL(a.href);
+}
+document.getElementById("import_json").addEventListener("change", e=>{
+  const file = e.target.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ()=>{ try{ DB = JSON.parse(reader.result); save(); renderRoster(); refreshProjTeam(); alert("Imported JSON."); }catch(err){ alert("Invalid JSON."); } };
+  reader.readAsText(file);
+});
+document.getElementById("import_csv").addEventListener("change", e=>{
+  const file = e.target.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ()=>{ importCSVText(reader.result); };
+  reader.readAsText(file);
+});
+
+function importCSVText(text){
+  try{
+    const lines = text.split(/\r?\n/).filter(Boolean);
+    const header = lines.shift().split(",");
+    const idx = (k)=> header.indexOf(k);
+    const toNum = (v)=> isNaN(parseFloat(v))? 0 : parseFloat(v);
+    const data = {}; TEAMS.forEach(t=> data[t]=[]);
+    for(const line of lines){
+      const cells = line.match(/(".*?"|[^",\n]+)(?=\s*,|\s*$)/g).map(s=> s.replace(/^"|"$/g,"").replace(/""/g,'"'));
+      const team = cells[idx("team")];
+      if(!data[team]) data[team]=[];
+      data[team].push({
+        pos: cells[idx("pos")]||"WR",
+        name: cells[idx("name")]||"Player",
+        plays: toNum(cells[idx("plays")]),
+        pass_rate: toNum(cells[idx("pass_rate")]),
+        rush_rate: toNum(cells[idx("rush_rate")]),
+        share: toNum(cells[idx("share")]),
+        ypt: toNum(cells[idx("ypt")]),
+        ypc: toNum(cells[idx("ypc")]),
+        ypa: toNum(cells[idx("ypa")]),
+        catch: toNum(cells[idx("catch")]),
+        comp: toNum(cells[idx("comp")]),
+        tdt: toNum(cells[idx("tdt")]),
+        tdc: toNum(cells[idx("tdc")]),
+        tda: toNum(cells[idx("tda")]),
+        opp: toNum(cells[idx("opp")]),
+        pace: toNum(cells[idx("pace")]),
+        inj: toNum(cells[idx("inj")]),
+        wx: toNum(cells[idx("wx")]),
+      });
+    }
+    DB = data; save(); renderRoster(); refreshProjTeam();
+    banner(`Loaded ${lines.length} rows from CSV.`);
+  }catch(err){
+    alert("Invalid CSV.");
+  }
+}
+
+// Auto-refresh from repo CSV
+async function refreshFromCSV(){
+  try{
+    const res = await fetch("nfl_rosters.csv?cachebust="+Date.now());
+    if(!res.ok) throw new Error("CSV not found (yet). The GitHub Action may not have run.");
+    const text = await res.text();
+    importCSVText(text);
+  }catch(e){
+    banner("Could not load nfl_rosters.csv from the repo yet. Use Import CSV or try again later.");
+  }
+}
+document.getElementById("io").querySelector("button").addEventListener("click", refreshFromCSV);
+
+// Banner helper
+function banner(msg){
+  const b = document.getElementById("banner");
+  b.textContent = msg; b.hidden = false;
+  setTimeout(()=> b.hidden=true, 6000);
+}
+
+// ---- Boot sequence ----
+(async function boot(){
+  // 1) Try to load locally saved DB
+  const hadLocal = loadLocal();
+  if(!hadLocal){ initEmptyDB(); }
+  // 2) Try to auto-load nfl_rosters.csv from repo (if present)
+  await refreshFromCSV();
+  // 3) Render UI
+  renderRoster();
+  refreshProjTeam();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "sportsdataio-to-csv",
+  "version": "1.0.0",
+  "description": "Fetch NFL depth charts and stats from SportsDataIO and produce a CSV for the NFL Props HTML app.",
+  "type": "module",
+  "scripts": {
+    "build": "node generate_csv.mjs"
+  },
+  "engines": { "node": ">=18" }
+}
